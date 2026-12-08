@@ -39,11 +39,11 @@ npm run build
 npm run pack
 ```
 
-打包后的 `packages/kai-fnmusic-<version>.zip` 可直接在 Sun-Panel 的微应用管理页导入。
+打包后的 `packages/peopleou-fnplayer-<version>.zip` 可直接在 Sun-Panel 的微应用管理页导入。
 
 ## 安装
 
-1. 下载或自行打包得到 `kai-fnmusic-x.y.z.zip`
+1. 下载或自行打包得到 `peopleou-fnplayer-x.y.z.zip`
 2. Sun-Panel → 应用市场 / 微应用 → 导入本地微应用包
 3. 把「飞牛音乐播放器」添加到桌面，点击卡片即可登录
 

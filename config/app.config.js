@@ -5,7 +5,7 @@
 export default {
   appJsonVersion: '1.1',
   author: 'kai',
-  microAppId: 'kai-fnmusic',
+  microAppId: 'peopleou-fnplayer',
   version: '1.5.1',
   entry: 'main.js',
   icon: 'icon.png',
