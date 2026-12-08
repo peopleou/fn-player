@@ -34,6 +34,7 @@ export class LoginPanel extends LitElement {
     status: { state: true },
     error: { state: true },
     serverName: { state: true },
+    connectedName: { state: true },
     success: { state: true },
     hostLoggedOut: { state: true },
   };
@@ -51,6 +52,7 @@ export class LoginPanel extends LitElement {
     this.status = '';
     this.error = '';
     this.serverName = '';
+    this.connectedName = '';
     this.success = false;
     this.hostLoggedOut = false;
     this._deviceId = '';
@@ -73,7 +75,8 @@ export class LoginPanel extends LitElement {
       this.username = this.cfg.username || '';
       this.password = this.cfg.password || '';
       this.wanUrl = this.cfg.wanUrl || '';
-      this.showAdvanced = Boolean(this.cfg.wanUrl);
+      this.serverName = this.cfg.serverName || '';
+      this.showAdvanced = Boolean(this.cfg.wanUrl || this.cfg.mediaRelay);
       this._deviceId = this.cfg.deviceId || '';
     }
   }
@@ -106,7 +109,7 @@ export class LoginPanel extends LitElement {
     if (this.busy) return;
     this.error = '';
     this.status = '';
-    this.serverName = '';
+    this.connectedName = '';
     this.success = false;
 
     if (!this._input) {
@@ -151,8 +154,8 @@ export class LoginPanel extends LitElement {
       if (!hit) throw lastErr || new Error('连不上');
 
       const info = hit.info || {};
-      this.serverName = info.serverName || 'fnAudio';
-      this.status = `已连上 ${this.serverName}，正在登录…`;
+      this.connectedName = info.serverName || 'fnAudio';
+      this.status = `已连上 ${this.connectedName}，正在登录…`;
 
       const { token } = await hit.api.login(this.username.trim(), this.password, this._deviceId);
       // JSON 接口走服务端代理：优先内网 IP（NAS 本机最稳）。
@@ -164,6 +167,7 @@ export class LoginPanel extends LitElement {
         // 保留设置窗口里配过的名称与外观，别因为重新登录被重置
         ...(this.cfg || {}),
         connType: this.mode,
+        serverName: this.serverName.trim(),
         fnid: this.mode === 'fnid' ? fnidFrom(this.fnid) : '',
         baseUrl: hit.base,
         username: this.username.trim(),
@@ -261,6 +265,22 @@ export class LoginPanel extends LitElement {
                 </div>
               `}
 
+          <label class="label">服务器名称（选填）</label>
+          <input
+            class="input"
+            .value=${this.serverName}
+            placeholder="留空默认「飞牛音乐」"
+            autocomplete="off"
+            spellcheck="false"
+            @input=${(e) => {
+              this.serverName = e.target.value;
+            }}
+            @keydown=${this._onKey}
+          />
+          <div class="hint">
+            留空即显示「飞牛音乐」。它会作为程序名称显示在卡片与播放页左上角，多台 NAS 可以取不同名称方便区分。
+          </div>
+
           <div class="two">
             <div>
               <label class="label">账号</label>
@@ -322,7 +342,7 @@ export class LoginPanel extends LitElement {
                 <span class="ok-mark">✓</span>
                 <div>
                   <b>登录成功</b>
-                  <small>已连接 ${this.serverName || '飞牛音乐'}</small>
+                  <small>已连接 ${this.connectedName || this.serverName || '飞牛音乐'}</small>
                 </div>
               </div>`
             : this.status && !this.error

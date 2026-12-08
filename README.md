@@ -2,7 +2,7 @@
 
 在 [Sun-Panel](https://sun-panel.top) 面板里直接浏览、搜索、播放你飞牛 NAS（fnOS）上的音乐库。支持桌面卡片（含逐字歌词）、独立播放页面、飞牛 ID 远程登录，以及背景/配色/字号的完整自定义。
 
-> 本项目是第三方客户端，与飞牛官方无关联。它只访问你自己填写的 NAS 地址，不使用任何中转服务器。
+> 本项目是第三方客户端，与飞牛官方无关联。它只访问你自己填写的 NAS 地址；播放 NAS 本地音乐所需的媒体转发组件由你在自己的 NAS 上部署，不经过任何第三方服务器。
 
 ![播放页](docs/screenshots/player.png)
 
@@ -58,35 +58,51 @@ npm run pack
 
 - 端口默认 `5666`（http）/ `5667`（https），端口不同时请一并填写。
 - 飞牛 ID 也支持直接粘贴完整链接（`https://fnos.net/yourname` 或 `https://yourname.fnos.net`），程序会自动提取 ID 并向 FN Connect 查询当前可用的中继域名——飞牛的域名通道不止一个，不同账号可能不同，因此不要把域名写死。
+- **服务器名称（选填）**：作为程序名称显示在卡片与播放页左上角，留空默认「飞牛音乐」；多台 NAS 可填不同名称区分。
 - 登录凭据为你的飞牛账号，密码经 SHA-256 摘要后提交，不明文保存；本地只保存登录令牌与摘要，存放于 Sun-Panel 用户级 `dataNode`（`scope: user`，非公开），不经过任何第三方。
 
-## 本地音乐无法播放？需要部署媒体中转
+## 本地音乐无法播放？一条命令部署媒体中转
 
 这是飞牛音乐服务的接口限制，不是本应用的缺陷：
 
 - `/music/api/v1/track/stream` 与 `/static/cover` **强制要求 `Authorization` 请求头**，缺少时返回 `401 INVALID TOKEN`
 - 服务端**不提供 CORS**，也不接受通过 `?token=`、Cookie 或路径传令牌
 
-而浏览器的 `<audio>` / `<img>` 无法携带自定义请求头，因此需要一个中间层把令牌补上。仓库内提供了极小的实现 `relay/relay.py`（纯标准库、流式转发、支持 Range，只做这一件事）：
+而浏览器的 `<audio>` / `<img>` 无法携带自定义请求头，因此需要一个中间层把令牌补上。仓库内提供了极小的实现 `relay/relay.py`（纯标准库、流式转发、支持 Range，只做这一件事）。
+
+### 一键部署（推荐）
+
+把仓库里的 `relay/` 目录（`relay.py` + `docker-compose.yml`，安装包内也已附带）放到 NAS 上，在该目录执行：
 
 ```bash
-docker run -d \
-  --name fnmusic-relay \
-  --restart unless-stopped \
-  --network host \
-  -e FN_UPSTREAM=http://127.0.0.1:<音乐服务端口> \
-  -e PORT=18086 \
-  -v /path/to/relay.py:/app/relay.py:ro \
+docker compose up -d
+```
+
+`docker-compose.yml` 使用 host 网络、挂载 `relay.py`、默认上游 `http://127.0.0.1:30900`、监听 `18086`、开机自启。若飞牛音乐服务端口不是 `30900`，编辑 `FN_UPSTREAM` 后重新 `docker compose up -d`。
+
+健康检查：`curl http://127.0.0.1:18086/health` → `{"ok":true,"upstream":"..."}`
+
+<details><summary>不用 compose？等价的 docker run</summary>
+
+```bash
+docker run -d --name fnmusic-relay --restart unless-stopped --network host \
+  -e FN_UPSTREAM=http://127.0.0.1:30900 -e PORT=18086 \
+  -v "$PWD/relay.py:/app/relay.py:ro" \
   python:3.12-alpine python /app/relay.py
 ```
 
-把 `<音乐服务端口>` 换成你 NAS 上飞牛音乐服务的监听端口（可在应用中心或 `ss -lntp` 查看），脚本内的默认值见 `relay/relay.py` 顶部常量。
+</details>
 
-健康检查：`curl http://<NAS>:18086/health`
+### 部署完之后：通常不用在应用里填地址
 
-应用会自动探测 `<服务器地址>:18086`，通常无需手动填写；也可在设置 → 高级选项中指定地址并点「测试中转」。
+应用会自动探测中转，探测顺序：
 
-> **混合内容限制**：若通过 `https://` 打开 Sun-Panel，浏览器会拦截 `http://` 的中转请求（Mixed Content）。此时请把中转挂到同一个 https 域名下，并在设置里填该 https 地址。
+1. **同源 `/fnrelay`**（HTTPS 页面优先）—— 只要在反代配好路径规则，零配置生效
+2. `http://<服务器地址>:18086` —— 内网 HTTP 访问时的默认端口
+
+也可以在设置 → 高级选项里点「自动探测」立即重测，或手动填地址后点「测试中转」。
+
+> **HTTPS 必须配同源路径**：通过 `https://` 打开 Sun-Panel 时，浏览器会拦截 `http://` 的中转请求（Mixed Content），且内网 IP 在公网不可达。此时请把中转挂到同一个 https 域名下的 `/fnrelay` 路径（见下一节）。程序不会再浪费时间去探测必然被拦的 HTTP 地址。
 
 ### HTTPS 反代下本地音乐不响？
 
@@ -151,7 +167,8 @@ src/
   lib/             API 封装、播放器、配置与样式、摘要算法
 locales/           中英文文案
 public/            应用图标
-relay/relay.py     媒体中转（可选部署）
+relay/relay.py              媒体中转（可选部署）
+relay/docker-compose.yml    一条命令部署：docker compose up -d
 build/             构建与打包脚本
 ```
 

@@ -93,6 +93,9 @@ function pack() {
   if (existsSync(join(relayDir, 'relay.py'))) {
     zip.addFile('relay/relay.py', readFileSync(join(relayDir, 'relay.py')));
   }
+  if (existsSync(join(relayDir, 'docker-compose.yml'))) {
+    zip.addFile('relay/docker-compose.yml', readFileSync(join(relayDir, 'docker-compose.yml')));
+  }
 
   // Write zip file
   zip.writeZip(zipPath);

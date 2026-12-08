@@ -105,7 +105,7 @@ export class Player {
     };
     this.api.applyMedia(mediaOpts);
     if (this._cfg.token) this.api.setToken(this._cfg.token);
-    // 没手填中转地址时，探测 NAS 本机默认端口；探测成功就切过去。
+    // 没手填中转地址时自动探测：HTTPS 页面优先同源 /fnrelay，内网 HTTP 试 IP:18086。
     // 本地音频必须带 Authorization 头，浏览器原生 <audio> 做不到。
     if (!mediaOpts.relay) {
       const snapshot = this._cfg;
@@ -274,9 +274,12 @@ export class Player {
     });
     a.addEventListener('error', () => {
       this.state.playing = false;
+      const https = typeof location !== 'undefined' && location.protocol === 'https:';
       this.state.error = this.api.mediaRelay
-        ? '音频加载失败，请检查媒体中转服务'
-        : '本地音乐需鉴权，请在设置中启用媒体中转';
+        ? '音频加载失败：媒体中转不可达或令牌已失效。请在设置里点「自动探测」，或检查反代 /fnrelay 是否指向 18086 端口。'
+        : https
+          ? '本地音乐需要媒体中转。请在 NAS 上部署 relay（docker compose up -d），并在反代把 /fnrelay 指向 http://127.0.0.1:18086；应用会自动探测，无需手填。'
+          : '本地音乐需要媒体中转（浏览器 <audio> 无法携带 Authorization 头）。请在设置 → 高级选项部署中转，或点「自动探测」。';
       this._stopRaf();
       this.emit(true);
     });

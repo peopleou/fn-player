@@ -2,7 +2,7 @@
  * 配置与会话
  *
  * dataNode.user 的 config 节点字段：
- *   serverName : 显示名称，默认「飞牛音乐」，显示在卡片标题处
+ *   serverName : 显示名称（选填，留空默认「飞牛音乐」），作为程序名称显示在卡片与播放页左上角
  *   connType   : 'fnid' | 'url'   用户选的连接方式（只影响界面回显）
  *   fnid       : 飞牛 ID，例如 yourname
  *   baseUrl    : 实际使用的服务器地址，例如 https://yourname.fnos.net 或 http://192.168.1.10:5666
@@ -90,8 +90,11 @@ export function emptyConfig() {
     wanUrl: '',
     token: '',
     deviceId: '',
+    mediaRelay: '',
   };
   for (const k of STYLE_KEYS) out[k] = STYLE_DEFAULTS[k];
+  // 名称留空，由 styleOf 兜底为默认名；用户填了就用用户填的
+  out.serverName = '';
   return out;
 }
 
@@ -243,7 +246,12 @@ export async function loadConfig(platformApi, widgetConfig) {
   out.baseUrl = await healBase(out.baseUrl, platformApi);
   if (out.wanUrl) out.wanUrl = normalizeBase(out.wanUrl, '');
   const st = styleOf(out);
-  for (const k of STYLE_KEYS) out[k] = st[k];
+  for (const k of STYLE_KEYS) {
+    // 名称保留配置原文（可能为空），让「留空用默认名」真正生效；
+    // 界面渲染时各处用 styleOf(cfg).serverName，那里兜底为「飞牛音乐」。
+    if (k === 'serverName') continue;
+    out[k] = st[k];
+  }
   return out;
 }
 
@@ -258,6 +266,7 @@ export async function saveConfig(platformApi, cfg, widgetInfo) {
     username: String(cfg.username || '').trim(),
     password: String(cfg.password || ''),
     wanUrl: normalizeBase(cfg.wanUrl || '', ''),
+    mediaRelay: normalizeBase(cfg.mediaRelay || '', ''),
     deviceId: cfg.deviceId || '',
     token: cfg.token || '',
     bgType: st.bgType,
@@ -265,6 +274,7 @@ export async function saveConfig(platformApi, cfg, widgetInfo) {
     bgBlur: st.bgBlur,
     bgColor: st.bgColor,
     textColor: st.textColor,
+    titleColor: st.titleColor,
     textSize: st.textSize,
     lyricColor: st.lyricColor,
     lyricHiColor: st.lyricHiColor,
@@ -344,44 +354,81 @@ export function resolveMedia(cfg, networkMode) {
  * 且不提供 CORS、也不接受 query/Cookie 传令牌。<audio>/<img> 无法携带自定义头，
  * 所以本地音乐必须由一个小中转把 ?t=<token> 还原成 Authorization 头。
  *
- * 中转是可选组件（relay/relay.py）。若用户没在设置里手填，就按 NAS 主机
- * 探测一次默认端口；探测结果按会话缓存，不写回配置。
+ * 探测顺序：
+ *   1. 同源 /fnrelay —— 与页面协议一致，配合反代路径规则可零配置生效；
+ *      HTTPS 页面下这是唯一不会被 Mixed Content 拦截的通道。
+ *   2. http://<服务器主机>:18086 —— 仅在内网 HTTP 页面下尝试；HTTPS 页面里
+ *      该请求必然被拦，且内网 IP 在公网不可达，直接跳过。
+ *
+ * 结果按会话缓存，不写回配置；设置页「自动探测」可传 force 立即重测。
  */
 const RELAY_PORT = 18086;
+const RELAY_SAME_ORIGIN_PATH = '/fnrelay';
 let _relayCache;
-export async function detectRelay(cfg) {
-  const manual = normalizeBase(cfg?.mediaRelay, '');
-  if (manual) return manual;
-  if (_relayCache !== undefined) return _relayCache;
 
-  const host = String(cfg?.baseUrl || '')
-    .replace(/^https?:\/\//i, '')
-    .split('/')[0]
-    .replace(/:\d+$/, '');
-  if (!host || typeof fetch !== 'function') {
-    _relayCache = '';
-    return '';
-  }
-  const base = `http://${host}:${RELAY_PORT}`;
+/** 清掉会话缓存，让设置页的「自动探测」按钮能立即重测 */
+export function resetRelayCache() {
+  _relayCache = undefined;
+}
+
+async function probeHealth(base) {
   let ctl;
   try {
     ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), 1200) : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), 1500) : null;
     const r = await fetch(`${base}/health`, ctl ? { signal: ctl.signal } : {});
     if (timer) clearTimeout(timer);
-    if (!r.ok) throw new Error('bad health');
+    if (!r.ok) return false;
     const j = await r.json();
-    _relayCache = j?.ok ? base : '';
+    return Boolean(j?.ok);
   } catch {
-    _relayCache = '';
+    return false;
   }
-  return _relayCache;
+}
+
+export async function detectRelay(cfg, force = false) {
+  const manual = normalizeBase(cfg?.mediaRelay, '');
+  if (manual) return manual;
+  if (!force && _relayCache !== undefined) return _relayCache;
+  if (typeof fetch !== 'function') {
+    _relayCache = '';
+    return '';
+  }
+
+  const isHttps = typeof location !== 'undefined' && location.protocol === 'https:';
+  const candidates = [];
+  // 1) 同源路径：反代把 /fnrelay 剥前缀后指向 18086，页面与中转同为 HTTPS
+  if (
+    typeof location !== 'undefined' &&
+    /^https?:$/.test(location.protocol) &&
+    location.origin &&
+    location.origin !== 'null'
+  ) {
+    candidates.push(`${location.origin}${RELAY_SAME_ORIGIN_PATH}`);
+  }
+  // 2) 内网默认端口：只在 HTTP 页面下有意义
+  if (!isHttps) {
+    const host = String(cfg?.baseUrl || '')
+      .replace(/^https?:\/\//i, '')
+      .split('/')[0]
+      .replace(/:\d+$/, '');
+    if (host) candidates.push(`http://${host}:${RELAY_PORT}`);
+  }
+
+  for (const base of candidates) {
+    if (await probeHealth(base)) {
+      _relayCache = base;
+      return base;
+    }
+  }
+  _relayCache = '';
+  return '';
 }
 
 /** 供设置页测试按钮使用：检查一个中转地址是否可用 */
 export async function probeRelay(base) {
   const b = normalizeBase(base, '');
-  if (!b) return { ok: false, msg: '请先填写中转地址' };
+  if (!b) return { ok: false, msg: '请先填写中转地址，或点「自动探测」' };
   try {
     const r = await fetch(`${b}/health`, { signal: AbortSignal.timeout(4000) });
     const j = await r.json();

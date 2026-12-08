@@ -133,7 +133,7 @@ export class Widget extends SunPanelWidgetElement {
     return '';
   }
 
-  /** 卡片左上角的服务器名称（带飞牛音乐图标） */
+  /** 卡片左上角的服务器名称（程序名称；选填，留空默认「飞牛音乐」） */
   _serverName(size) {
     const s = this._s();
     const fs = size.fs + 2;

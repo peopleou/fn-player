@@ -7,7 +7,7 @@
 import { LitElement, html, css } from 'lit';
 import { MUSIC_ICON } from '../lib/brand.js';
 import { FnApi, candidatesFor, fnidFrom, makeDeviceId } from '../lib/api.js';
-import { STYLE_DEFAULTS, hexA, logoutConfig, probeRelay, saveConfig, styleOf } from '../lib/config.js';
+import { STYLE_DEFAULTS, hexA, logoutConfig, probeRelay, saveConfig, styleOf, detectRelay, resetRelayCache } from '../lib/config.js';
 import { getPlayer } from '../lib/player.js';
 
 const PROBE_TIMEOUT = 8000;
@@ -35,6 +35,7 @@ export class SettingsPanel extends LitElement {
     wanUrl: { state: true },
     mediaRelay: { state: true },
     relayTest: { state: true },
+    relayCopied: { state: true },
     showAdv: { state: true },
     // 外观
     bgType: { state: true },
@@ -68,6 +69,7 @@ export class SettingsPanel extends LitElement {
     this.wanUrl = '';
     this.mediaRelay = '';
     this.relayTest = '';
+    this.relayCopied = false;
     this.showAdv = false;
     this.bgType = STYLE_DEFAULTS.bgType;
     this.bgOpacity = STYLE_DEFAULTS.bgOpacity;
@@ -165,6 +167,33 @@ export class SettingsPanel extends LitElement {
     this.relayTest = r.ok
       ? `✓ 可用（上游 ${r.upstream || '已连接'}）`
       : `✗ ${r.msg}`;
+  }
+
+  /** 重新探测中转：优先同源 /fnrelay，找到就自动填入输入框 */
+  async _autoRelay() {
+    this.relayTest = '正在自动探测…';
+    resetRelayCache();
+    const found = await detectRelay({ baseUrl: this._form().baseUrl, mediaRelay: '' }, true);
+    if (found) {
+      this.mediaRelay = found;
+      this.relayTest = `✓ 已找到并填入：${found}`;
+    } else {
+      this.relayTest = '✗ 没找到中转。请先按下方命令部署；HTTPS 访问还需在反代加 /fnrelay 路径规则。';
+    }
+  }
+
+  /** 一键复制部署命令，方便粘到 NAS 终端 */
+  async _copyDeploy() {
+    try {
+      await navigator.clipboard.writeText('docker compose up -d');
+      this.relayCopied = true;
+      setTimeout(() => {
+        this.relayCopied = false;
+        this.requestUpdate();
+      }, 2200);
+    } catch {
+      this.relayTest = '复制失败，请手动选中下方命令复制';
+    }
   }
 
   // ---------------- 连接 ----------------
@@ -386,7 +415,7 @@ export class SettingsPanel extends LitElement {
     return html`
       <div class="group">
         <div class="cell wide">
-          <label>显示名称</label>
+          <label>服务器名称（选填）</label>
           <input
             class="input"
             .value=${this.serverName}
@@ -396,7 +425,7 @@ export class SettingsPanel extends LitElement {
               this.serverName = e.target.value;
             }}
           />
-          <div class="sub">显示在卡片左上角；留空即用「${STYLE_DEFAULTS.serverName}」。</div>
+          <div class="sub">作为程序名称显示在卡片与播放页左上角；留空即用「${STYLE_DEFAULTS.serverName}」，多台 NAS 可填不同名称区分。</div>
         </div>
 
         <div class="cell wide">
@@ -509,21 +538,37 @@ export class SettingsPanel extends LitElement {
                 <div class="sub">
                   用飞牛 ID 登录时会自动填入中继地址 https://yourname.fnos.net，不用手改；若外网打开没图没声音，才需要在这里填。
                 </div>
-                <div class="sub" style="margin-top:10px">本地音乐中转地址（可选，留空则自动探测 NAS 的 18086 端口）</div>
+                <div class="sub" style="margin-top:10px">本地音乐中转地址（留空自动探测）</div>
                 <input
                   class="input"
                   .value=${this.mediaRelay}
-                  placeholder="http://192.168.1.10:18086"
+                  placeholder="https://your.domain/fnrelay"
                   spellcheck="false"
                   @input=${(e) => {
                     this.mediaRelay = e.target.value;
                   }}
                 />
+                <button class="mini" @click=${() => this._autoRelay()}>自动探测</button>
                 <button class="mini" @click=${() => this._testRelay()}>测试中转</button>
                 ${this.relayTest ? html`<div class="sub">${this.relayTest}</div>` : ''}
                 <div class="sub">
-                  本地音频/封面接口需要 Authorization 头，浏览器原生 &lt;audio&gt; 无法携带；留空会自动探测 NAS 的 18086
-                  中转。脚本见安装包 relay/relay.py，在线音源不受影响。
+                  本地音频/封面需要 Authorization 头，浏览器 &lt;audio&gt; 无法携带。留空时自动探测：HTTPS 页面优先试同源
+                  <code>/fnrelay</code>，内网 HTTP 页面试 <code>IP:18086</code>。在线音源不受影响。
+                </div>
+
+                <div style="margin-top:12px;padding:12px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(255,255,255,.04);display:grid;gap:8px">
+                  <div style="font-size:12px;font-weight:700">还没部署中转？一条命令</div>
+                  <div class="sub">
+                    把安装包 / 仓库里的 <code>relay/</code> 目录（<code>relay.py</code> + <code>docker-compose.yml</code>）放到 NAS，在该目录执行：
+                  </div>
+                  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                    <code style="font-size:12px">docker compose up -d</code>
+                    <button class="mini" @click=${() => this._copyDeploy()}>${this.relayCopied ? '已复制' : '复制'}</button>
+                  </div>
+                  <div class="sub">
+                    健康检查 <code>curl http://127.0.0.1:18086/health</code>。若通过 HTTPS 域名访问，还需在反代把
+                    <code>/fnrelay</code> 指向 <code>http://127.0.0.1:18086</code> 并去掉路径前缀 —— 配好后应用会自动探测到，无需在此手填。
+                  </div>
                 </div>
               `
             : ''}
@@ -591,7 +636,7 @@ export class SettingsPanel extends LitElement {
     return html`
       ${this._preview()}
       <div class="group">
-        ${this._color('歌名颜色', 'titleColor', '只影响卡片里的歌名，不影响左上角「飞牛音乐」。')}
+        ${this._color('歌名颜色', 'titleColor', '只影响卡片里的歌名，不影响左上角服务器名称。')}
         ${this._range('歌名字号', 'textSize', 11, 26, 'px')}
         ${this._color('其他文字颜色', 'textColor', '左上角服务器标题、进度时间等；与歌名颜色相互独立。')}
         ${this._color('歌词颜色', 'lyricColor')}
@@ -614,8 +659,8 @@ export class SettingsPanel extends LitElement {
             <img src=${MUSIC_ICON} alt="" />
           </div>
           <div class="ht">
-            <div class="h1">飞牛音乐播放器</div>
-            <div class="h2">${this._style.serverName}${this._token ? ' · 已登录' : ' · 未连接'}</div>
+            <div class="h1">${this._style.serverName}</div>
+            <div class="h2">飞牛音乐播放器 · ${this._token ? '已登录' : '未连接'}</div>
           </div>
         </div>
 
