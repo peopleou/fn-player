@@ -95,7 +95,7 @@ export class Widget extends SunPanelWidgetElement {
 
   _open() {
     try {
-      this.spCtx.api.window.open({ componentName: 'fnmusic-main', title: this._s().serverName });
+      this.spCtx.api.window.open({ componentName: 'fnplayer-main', title: this._s().serverName });
     } catch {
       /* ignore */
     }

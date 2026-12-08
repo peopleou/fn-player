@@ -1,6 +1,6 @@
 {
   "appJsonVersion": "1.1",
-  "author": "kai",
+  "author": "peopleou",
   "version": "1.5.1",
   "entry": "main.js",
   "icon": "icon.png",
@@ -32,7 +32,7 @@
   "apiVersion": "1.0.19",
   "components": {
     "pages": {
-      "fnmusic-config": {
+      "fnplayer-config": {
         "background": "#14121b",
         "backgroundDark": "#14121b",
         "headerTextColor": "#ffffff",
@@ -42,7 +42,7 @@
         "move": true,
         "resize": true
       },
-      "fnmusic-main": {
+      "fnplayer-main": {
         "type": "main",
         "background": "#14121b",
         "backgroundDark": "#14121b",
@@ -56,8 +56,8 @@
       }
     },
     "widgets": {
-      "fnmusic-widget": {
-        "configComponentName": "fnmusic-config",
+      "fnplayer-widget": {
+        "configComponentName": "fnplayer-config",
         "size": [
           "4x4",
           "2x4",

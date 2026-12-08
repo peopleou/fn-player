@@ -4,7 +4,7 @@
 
 export default {
   appJsonVersion: '1.1',
-  author: 'kai',
+  author: 'peopleou',
   microAppId: 'peopleou-fnplayer',
   version: '1.5.1',
   entry: 'main.js',

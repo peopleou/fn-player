@@ -12,7 +12,7 @@ export default {
   // 页面注册
   // =======================
   pages: {
-    'fnmusic-config': {
+    'fnplayer-config': {
       component: FnConfig,
       background: '#14121b',
       backgroundDark: '#14121b',
@@ -24,7 +24,7 @@ export default {
       resize: true,
     },
 
-    'fnmusic-main': {
+    'fnplayer-main': {
       component: FnMain,
       type: 'main',
       background: '#14121b',
@@ -43,9 +43,9 @@ export default {
   // 小部件（卡片）注册
   // =======================
   widgets: {
-    'fnmusic-widget': {
+    'fnplayer-widget': {
       component: FnWidget,
-      configComponentName: 'fnmusic-config',
+      configComponentName: 'fnplayer-config',
       size: ['4x4', '2x4', '2x2', '1x2', '2x1', '1x1', '1xfull'],
       background: '',
       widgetName: '$t:WIDGET_NAME',

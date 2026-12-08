@@ -265,7 +265,7 @@ export class MainPage extends SunPanelPageElement {
 
   openConfig() {
     try {
-      this.spCtx.api.window.open({ componentName: 'fnmusic-config', title: `${this._style.serverName} · 设置` });
+      this.spCtx.api.window.open({ componentName: 'fnplayer-config', title: `${this._style.serverName} · 设置` });
     } catch {
       /* ignore */
     }
