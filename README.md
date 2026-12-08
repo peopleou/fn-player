@@ -86,7 +86,61 @@ docker run -d \
 
 应用会自动探测 `<服务器地址>:18086`，通常无需手动填写；也可在设置 → 高级选项中指定地址并点「测试中转」。
 
-> **混合内容限制**：若通过 `https://` 打开 Sun-Panel，浏览器会拦截 `http://` 的中转请求。此时请把中转挂到同一个 https 域名下（反向代理，如 Lucky / Nginx），并在设置里填该 https 地址。
+> **混合内容限制**：若通过 `https://` 打开 Sun-Panel，浏览器会拦截 `http://` 的中转请求（Mixed Content）。此时请把中转挂到同一个 https 域名下，并在设置里填该 https 地址。
+
+### HTTPS 反代下本地音乐不响？
+
+现象：内网 `http://<NAS>:3002` 一切正常，通过 `https://your.domain` 打开时能登录、能刷出曲库，但 NAS 本地歌曲无法播放（在线音源正常）。
+
+原因：登录与曲库等 JSON 接口走 Sun-Panel 服务端代理（请求由 NAS 本机发出），不受影响；音频与封面则由浏览器 `<audio>` / `<img>` 直连媒体地址。自动探测得到的是 `http://<NAS内网IP>:18086`，HTTPS 页面下该请求会被浏览器按混合内容直接拦截；而且这个内网地址在公网访问时本身就不可达。
+
+解决思路：让中转也通过 HTTPS 暴露，不再依赖内网 IP。
+
+**1）反代加一条路径规则**（以 Lucky 为例）
+
+在 `your.domain` 的反向代理规则下新增子规则 / 路径规则：
+
+| 项 | 值 |
+|---|---|
+| 路径前缀 | `/fnrelay` |
+| 目标地址 | `http://127.0.0.1:18086` |
+| 路径处理 | **去掉 `/fnrelay` 前缀**（各版本叫「路径替换」「忽略前缀」「Trim Prefix」，替换目标填 `/`） |
+
+Nginx 等价写法（`proxy_pass` 结尾的 `/` 就是剥前缀，不能省）：
+
+```nginx
+location /fnrelay/ {
+    proxy_pass http://127.0.0.1:18086/;   # 末尾 / 会去掉 /fnrelay/ 前缀
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header Range $http_range;
+    proxy_set_header If-Range $http_if_range;
+    proxy_buffering off;                  # 音频流不要缓冲，否则拖不动进度条
+    proxy_request_buffering off;
+    proxy_read_timeout 300s;
+}
+```
+
+若反代不在 NAS 上，把 `127.0.0.1` 换成 NAS 的内网 IP。**结尾斜杠是关键**：少了它，请求会以 `/fnrelay/music/api/v1/...` 原样转发给中转，导致 404。
+
+**2）在应用里指定中转地址**
+
+设置 → 高级选项 → 「本地音乐中转地址」填：
+
+```
+https://your.domain/fnrelay
+```
+
+点「测试中转」应显示 ✓，然后保存并刷新页面。程序会拼出 `https://your.domain/fnrelay/music/api/v1/track/stream?guid=...&t=<token>`，中转把 `t` 还原成 `Authorization` 头，全程同源 HTTPS，不再被拦截。
+
+**3）验证**
+
+```bash
+curl https://your.domain/fnrelay/health
+# {"ok":true,"upstream":"http://127.0.0.1:30900"}
+```
+
+**备选：独立子域名**。若路径剥离不好配，可新建一条反代规则把 `fnrelay.your.domain` 整站指向 `http://127.0.0.1:18086`（根路径直转，无需处理前缀），设置里填 `https://fnrelay.your.domain`。中转已带 CORS 头，跨子域名不影响。若域名经 FRP / Cloudflare Tunnel 接入，需确认新子域名也在隧道的路由放行范围内。
 
 ## 目录结构
 
