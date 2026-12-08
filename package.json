@@ -16,15 +16,10 @@
     "gen:dev": "npm run gen:test",
     "gen:test": "cross-env NODE_ENV=development node build/build.js --yes",
     "preview": "vite preview",
-    "demo": "vite --config vite.config.js --open demo-usage.html",
     "clean": "rm -rf dist .build packages",
     "test": "node build/build.js && echo 'Build test passed'",
     "lint": "eslint src config",
-    "lint:fix": "eslint src config --fix",
-    "update": "node scripts/update-template.mjs",
-    "update:force": "node scripts/update-template.mjs --force",
-    "update:dry-run": "node scripts/update-template.mjs --dry-run",
-    "update:help": "node scripts/update-template.mjs --help"
+    "lint:fix": "eslint src config --fix"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
