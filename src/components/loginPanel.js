@@ -8,10 +8,15 @@
 import { LitElement, html, css } from 'lit';
 import { MUSIC_ICON } from '../lib/brand.js';
 import { FnApi, candidatesFor, fnidFrom, makeDeviceId } from '../lib/api.js';
-import { saveConfig } from '../lib/config.js';
+import { saveConfig, CFG_NODE } from '../lib/config.js';
 
 const PROBE_TIMEOUT = 8000;
 const ELEMENT = 'fn-login-panel';
+// Sun-Panel 面板账户登出后，宿主的 dataNode / network 代理会抛
+// "[MicroAppApi] not logged in yet"。这类错误与飞牛账号无关，必须单独解释，
+// 否则用户会误以为密码填错了。
+const HOST_LOGOUT_MSG =
+  'Sun-Panel 面板账户已退出：微应用需要面板登录后才能读写配置与发起请求。请先在面板重新登录，再刷新本页，然后重试。这不是飞牛账号或密码的问题。';
 
 export class LoginPanel extends LitElement {
   static properties = {
@@ -30,6 +35,7 @@ export class LoginPanel extends LitElement {
     error: { state: true },
     serverName: { state: true },
     success: { state: true },
+    hostLoggedOut: { state: true },
   };
 
   constructor() {
@@ -46,10 +52,20 @@ export class LoginPanel extends LitElement {
     this.error = '';
     this.serverName = '';
     this.success = false;
+    this.hostLoggedOut = false;
     this._deviceId = '';
+    this._hostChecked = false;
   }
 
   willUpdate(changed) {
+    // spCtx 由父组件传入，首次拿到时后台探测一次面板登录态，
+    // 这样用户一打开设置就能看到提示，不必等点「登录」才报错。
+    if (changed.has('spCtx') && this.spCtx && !this._hostChecked) {
+      this._hostChecked = true;
+      this._hostReady().then((ok) => {
+        this.hostLoggedOut = !ok;
+      });
+    }
     if (changed.has('cfg') && this.cfg) {
       this.mode = this.cfg.connType === 'url' ? 'url' : 'fnid';
       this.fnid = this.cfg.fnid || '';
@@ -71,6 +87,19 @@ export class LoginPanel extends LitElement {
     this.mode = m;
     this.error = '';
     this.status = '';
+  }
+
+  /** 探测宿主面板是否仍有登录用户；只把「未登录」视为不可用，其他错误放行 */
+  async _hostReady() {
+    const d = this.spCtx?.api?.dataNode?.user;
+    if (!d) return true;
+    try {
+      if (d.getByKeys) await d.getByKeys(CFG_NODE, ['token']);
+      else if (d.getByKey) await d.getByKey(CFG_NODE, 'token');
+      return true;
+    } catch (e) {
+      return !/not logged in|未登录|MicroAppApi/i.test(String(e?.message || e));
+    }
   }
 
   async submit() {
@@ -96,6 +125,13 @@ export class LoginPanel extends LitElement {
     let hit = null;
     let candidates = [];
     try {
+      // 面板账户已退出时，后面所有 SDK 调用都会失败，提前拦住并给出可操作的指引。
+      if (!(await this._hostReady())) {
+        this.hostLoggedOut = true;
+        this.error = HOST_LOGOUT_MSG;
+        return;
+      }
+      this.hostLoggedOut = false;
       // 飞牛 ID：先问 FN Connect 要真实中继域名（不同账号域名可能不同）
       if (this.mode === 'fnid') this.status = '正在查询飞牛 ID 的中继地址…';
       candidates = await candidatesFor(this.spCtx, this._input);
@@ -171,6 +207,13 @@ export class LoginPanel extends LitElement {
               <div class="t2">用你自己的飞牛账号登录</div>
             </div>
           </div>
+
+          ${this.hostLoggedOut
+            ? html`<div class="host-warn">
+                <b>Sun-Panel 面板账户已退出</b>
+                <span>微应用需要面板登录后才能读写配置与发起请求。请先在面板重新登录，再刷新本页，然后重试。</span>
+              </div>`
+            : ''}
 
           <div class="tabs">
             <button class=${this.mode === 'fnid' ? 'on' : ''} @click=${() => this._setMode('fnid')}>
@@ -503,6 +546,25 @@ export class LoginPanel extends LitElement {
       transform: none;
       box-shadow: none;
     }
+    .host-warn {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(255, 178, 66, 0.12);
+      border: 1px solid rgba(255, 178, 66, 0.34);
+      color: #ffd39a;
+      line-height: 1.7;
+    }
+    .host-warn b {
+      display: block;
+      font-size: 13px;
+      margin-bottom: 3px;
+    }
+    .host-warn span {
+      display: block;
+      font-size: 12px;
+      color: rgba(255, 211, 154, 0.78);
+    }
     .msg {
       margin-top: 12px;
       padding: 10px 12px;
@@ -577,6 +639,7 @@ if (!customElements.get(ELEMENT)) customElements.define(ELEMENT, LoginPanel);
 
 function describeError(e, firstBase) {
   const msg = String(e?.message || e || '未知错误');
+  if (/not logged in|未登录|MicroAppApi/i.test(msg)) return HOST_LOGOUT_MSG;
   if (/不是飞牛音乐接口/.test(msg)) {
     return '这个地址指向的不是飞牛音乐服务：请只填飞牛 ID（例如 yourname），或带 /music 的服务器地址。';
   }
