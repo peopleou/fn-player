@@ -1,0 +1,77 @@
+{
+  "appJsonVersion": "1.1",
+  "author": "kai",
+  "version": "1.5.1",
+  "entry": "main.js",
+  "icon": "icon.png",
+  "debug": false,
+  "appInfo": {
+    "appName": "$t:APP_NAME",
+    "description": "$t:APP_DESCRIPTION",
+    "networkDescription": "$t:NETWORK_DESCRIPTION"
+  },
+  "locales": {
+    "zh-CN": "zh-CN.json",
+    "en-US": "en-US.json"
+  },
+  "defaultLocale": "zh-CN",
+  "permissions": [
+    "network",
+    "dataNode"
+  ],
+  "networkDomains": [
+    "*"
+  ],
+  "dataNodes": {
+    "config": {
+      "scope": "user",
+      "isPublic": false
+    }
+  },
+  "microAppId": "kai-fnmusic",
+  "apiVersion": "1.0.19",
+  "components": {
+    "pages": {
+      "fnmusic-config": {
+        "background": "#14121b",
+        "backgroundDark": "#14121b",
+        "headerTextColor": "#ffffff",
+        "headerTextColorDark": "#ffffff",
+        "width": 620,
+        "height": 760,
+        "move": true,
+        "resize": true
+      },
+      "fnmusic-main": {
+        "type": "main",
+        "background": "#14121b",
+        "backgroundDark": "#14121b",
+        "headerTextColor": "#ffffff",
+        "headerTextColorDark": "#ffffff",
+        "width": 1180,
+        "height": 780,
+        "showFullscreenBtn": true,
+        "resize": true,
+        "move": true
+      }
+    },
+    "widgets": {
+      "fnmusic-widget": {
+        "configComponentName": "fnmusic-config",
+        "size": [
+          "4x4",
+          "2x4",
+          "2x2",
+          "1x2",
+          "2x1",
+          "1x1",
+          "1xfull"
+        ],
+        "background": "",
+        "widgetName": "$t:WIDGET_NAME",
+        "widgetDescription": "$t:WIDGET_DESC",
+        "sort": 10
+      }
+    }
+  }
+}

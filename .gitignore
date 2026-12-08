@@ -1,0 +1,26 @@
+# 依赖
+node_modules/
+
+# 构建产物
+dist/
+.build/
+packages/
+.history/
+
+# 本地预览调试（含真实地址与账号，勿提交）
+_harness/
+preview.html
+harness.html
+preview*.png
+dbg.png
+shot*.png
+*.log
+
+# 编辑器与系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 模板同步标记
+.template-sync-info.json

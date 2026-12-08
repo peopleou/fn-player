@@ -1,1 +1,117 @@
-# fn-player
+# 飞牛音乐播放器 · Sun-Panel 微应用
+
+在 [Sun-Panel](https://sun-panel.top) 面板里直接浏览、搜索、播放你飞牛 NAS（fnOS）上的音乐库。支持桌面卡片（含逐字歌词）、独立播放页面、飞牛 ID 远程登录，以及背景/配色/字号的完整自定义。
+
+> 本项目是第三方客户端，与飞牛官方无关联。它只访问你自己填写的 NAS 地址，不使用任何中转服务器。
+
+![播放页](docs/screenshots/player.png)
+
+![曲库列表](docs/screenshots/library.png)
+
+## 功能
+
+- **两种连接方式**：飞牛 ID（FN Connect 自动解析真实中继地址）或直接填内网/外网地址（`IP:端口`、域名、完整 URL）
+- **完整曲库**：全部歌曲、最近播放、我的歌单、搜索（歌曲/歌手/专辑）、分页
+- **播放能力**：顺序播放、上一首/下一首、拖动进度、封面模糊背景
+- **逐字歌词**：独立歌词页，当前行放大高亮，点击任意行跳转播放位置
+- **卡片组件**：4x4 / 2x4 / 2x2 三种尺寸，可显示歌名与多行歌词，背景支持透明、毛玻璃、纯色块，歌名颜色与其他文字颜色独立配置
+- **主题自定义**：背景类型与透明度、模糊强度、歌名颜色、文字颜色、歌词颜色/高亮色/字号
+- **会话自愈**：令牌过期自动重登；配置损坏（如把飞牛 ID 误存成地址）自动修复
+
+## 环境要求
+
+- Node.js >= 18.20
+- Sun-Panel v2（含微应用支持）
+- 一台已开启音乐服务的飞牛 NAS
+
+## 开发与构建
+
+```bash
+npm install
+
+# 本地开发（需要 Sun-Panel 宿主注入 spCtx，见官方文档）
+npm run dev
+
+# 构建产物到 dist/
+npm run build
+
+# 构建并打包成可导入的 zip，输出到 packages/
+npm run pack
+```
+
+打包后的 `packages/kai-fnmusic-<version>.zip` 可直接在 Sun-Panel 的微应用管理页导入。
+
+## 安装
+
+1. 下载或自行打包得到 `kai-fnmusic-x.y.z.zip`
+2. Sun-Panel → 应用市场 / 微应用 → 导入本地微应用包
+3. 把「飞牛音乐播放器」添加到桌面，点击卡片即可登录
+
+## 配置说明
+
+首次打开卡片会进入登录页，二选一：
+
+| 方式 | 填写内容 | 适用场景 |
+|---|---|---|
+| 飞牛 ID | 只填 ID 本身，例如 `yourname` | 内外网都能用，自动走 FN Connect |
+| 服务器地址 | `192.168.1.10:5666` 或 `https://music.example.com` | 内网直连或已有反向代理 |
+
+- 端口默认 `5666`（http）/ `5667`（https），端口不同时请一并填写。
+- 飞牛 ID 也支持直接粘贴完整链接（`https://fnos.net/yourname` 或 `https://yourname.fnos.net`），程序会自动提取 ID 并向 FN Connect 查询当前可用的中继域名——飞牛的域名通道不止一个，不同账号可能不同，因此不要把域名写死。
+- 登录凭据为你的飞牛账号，密码经 SHA-256 摘要后提交，不明文保存；本地只保存登录令牌与摘要，存放于 Sun-Panel 用户级 `dataNode`（`scope: user`，非公开），不经过任何第三方。
+
+## 本地音乐无法播放？需要部署媒体中转
+
+这是飞牛音乐服务的接口限制，不是本应用的缺陷：
+
+- `/music/api/v1/track/stream` 与 `/static/cover` **强制要求 `Authorization` 请求头**，缺少时返回 `401 INVALID TOKEN`
+- 服务端**不提供 CORS**，也不接受通过 `?token=`、Cookie 或路径传令牌
+
+而浏览器的 `<audio>` / `<img>` 无法携带自定义请求头，因此需要一个中间层把令牌补上。仓库内提供了极小的实现 `relay/relay.py`（纯标准库、流式转发、支持 Range，只做这一件事）：
+
+```bash
+docker run -d \
+  --name fnmusic-relay \
+  --restart unless-stopped \
+  --network host \
+  -e FN_UPSTREAM=http://127.0.0.1:<音乐服务端口> \
+  -e PORT=18086 \
+  -v /path/to/relay.py:/app/relay.py:ro \
+  python:3.12-alpine python /app/relay.py
+```
+
+把 `<音乐服务端口>` 换成你 NAS 上飞牛音乐服务的监听端口（可在应用中心或 `ss -lntp` 查看），脚本内的默认值见 `relay/relay.py` 顶部常量。
+
+健康检查：`curl http://<NAS>:18086/health`
+
+应用会自动探测 `<服务器地址>:18086`，通常无需手动填写；也可在设置 → 高级选项中指定地址并点「测试中转」。
+
+> **混合内容限制**：若通过 `https://` 打开 Sun-Panel，浏览器会拦截 `http://` 的中转请求。此时请把中转挂到同一个 https 域名下（反向代理，如 Lucky / Nginx），并在设置里填该 https 地址。
+
+## 目录结构
+
+```
+config/            微应用注册与窗口尺寸
+src/
+  components/      卡片、主页面、登录页、设置页
+  lib/             API 封装、播放器、配置与样式、摘要算法
+locales/           中英文文案
+public/            应用图标
+relay/relay.py     媒体中转（可选部署）
+build/             构建与打包脚本
+```
+
+## 已知限制
+
+- 令牌由飞牛服务端签发，长期不用会失效；应用会自动重登，若仍提示登录失败，请在设置页「退出登录」后重新登录。
+- 曲库很大时首屏按分页加载，搜索依赖服务端接口。
+- 歌词取接口返回的逐行时间轴；无歌词的曲目只显示占位提示。
+
+## 许可证
+
+[MIT](LICENSE)
+
+## 致谢
+
+- [Sun-Panel](https://github.com/hslr-s/sun-panel) 及其微应用开发模板
+- 飞牛（fnOS）音乐服务提供的接口
