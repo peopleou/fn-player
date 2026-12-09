@@ -295,7 +295,7 @@ export async function saveConfig(platformApi, cfg, widgetInfo) {
   } catch {
     /* 主页面场景下没有 widgetInfo */
   }
-  bumpConfigRev();
+  await bumpConfigRev(platformApi);
   return items;
 }
 
@@ -315,26 +315,34 @@ export async function logoutConfig(platformApi, cfg) {
 
 /**
  * 配置变更计数：设置窗口保存后 +1，已打开的卡片/主页面轮询发现变化就重新读配置。
- * 用 localStorage 而不是事件，是因为卡片、弹窗、主页面分别是独立文档。
+ * 卡片、弹窗、主页面是独立文档，无法共享内存，统一走 SDK 的 localCache
+ * （应用规范禁止直接调用浏览器本地存储）。
  */
 const REV_KEY = 'fnmusic:cfgRev';
+let _revMem = 0;
 
-export function bumpConfigRev() {
+export async function bumpConfigRev(platformApi) {
+  _revMem += 1;
   try {
-    const n = Number(localStorage.getItem(REV_KEY) || 0) + 1;
-    localStorage.setItem(REV_KEY, String(n));
-    return n;
+    const c = platformApi?.localCache?.user;
+    if (c?.set) await c.set(REV_KEY, _revMem);
   } catch {
-    return 0;
+    /* 缓存不可用时仅内存自增 */
   }
+  return _revMem;
 }
 
-export function configRev() {
+export async function configRev(platformApi) {
   try {
-    return Number(localStorage.getItem(REV_KEY) || 0);
+    const c = platformApi?.localCache?.user;
+    if (c?.get) {
+      const v = await c.get(REV_KEY);
+      if (v !== undefined && v !== null && v !== '') _revMem = Number(v) || 0;
+    }
   } catch {
-    return 0;
+    /* 读不到就沿用内存值 */
   }
+  return _revMem;
 }
 
 /** 按平台 networkMode（LAN/WAN/AUTO）决定浏览器直连地址：外网优先用 wanUrl */
@@ -371,26 +379,29 @@ export function resetRelayCache() {
   _relayCache = undefined;
 }
 
-async function probeHealth(base) {
-  let ctl;
+async function probeHealth(base, platformApi) {
   try {
-    ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), 1500) : null;
-    const r = await fetch(`${base}/health`, ctl ? { signal: ctl.signal } : {});
-    if (timer) clearTimeout(timer);
-    if (!r.ok) return false;
-    const j = await r.json();
-    return Boolean(j?.ok);
+    const res = await platformApi?.network?.request({
+      request: {
+        targetUrl: `${base}/health`,
+        method: 'GET',
+        headers: { Accept: 'application/json', 'Accept-Encoding': 'identity' },
+        timeout: 4000,
+      },
+    });
+    const j = typeof res === 'string' ? JSON.parse(res) : res;
+    const body = j?.data && typeof j.data === 'object' ? j.data : j;
+    return Boolean(body?.ok);
   } catch {
     return false;
   }
 }
 
-export async function detectRelay(cfg, force = false) {
+export async function detectRelay(cfg, force = false, platformApi) {
   const manual = normalizeBase(cfg?.mediaRelay, '');
   if (manual) return manual;
   if (!force && _relayCache !== undefined) return _relayCache;
-  if (typeof fetch !== 'function') {
+  if (!platformApi?.network?.request) {
     _relayCache = '';
     return '';
   }
@@ -416,7 +427,7 @@ export async function detectRelay(cfg, force = false) {
   }
 
   for (const base of candidates) {
-    if (await probeHealth(base)) {
+    if (await probeHealth(base, platformApi)) {
       _relayCache = base;
       return base;
     }
@@ -426,14 +437,23 @@ export async function detectRelay(cfg, force = false) {
 }
 
 /** 供设置页测试按钮使用：检查一个中转地址是否可用 */
-export async function probeRelay(base) {
+export async function probeRelay(base, platformApi) {
   const b = normalizeBase(base, '');
   if (!b) return { ok: false, msg: '请先填写中转地址，或点「自动探测」' };
+  if (!platformApi?.network?.request) return { ok: false, msg: '当前环境不支持网络请求' };
   try {
-    const r = await fetch(`${b}/health`, { signal: AbortSignal.timeout(4000) });
-    const j = await r.json();
-    return j?.ok
-      ? { ok: true, upstream: j.upstream || '' }
+    const res = await platformApi.network.request({
+      request: {
+        targetUrl: `${b}/health`,
+        method: 'GET',
+        headers: { Accept: 'application/json', 'Accept-Encoding': 'identity' },
+        timeout: 5000,
+      },
+    });
+    const j = typeof res === 'string' ? JSON.parse(res) : res;
+    const body = j?.data && typeof j.data === 'object' ? j.data : j;
+    return body?.ok
+      ? { ok: true, upstream: body.upstream || '' }
       : { ok: false, msg: '中转返回了异常响应' };
   } catch (e) {
     return { ok: false, msg: `连不上中转：${e?.message || e}` };

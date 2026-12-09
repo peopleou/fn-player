@@ -1,6 +1,6 @@
 {
   "name": "fn-player",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "飞牛音乐播放器 —— Sun-Panel 微应用：浏览、搜索、播放飞牛 NAS 音乐库，支持飞牛 ID 登录与逐字歌词卡片",
   "license": "MIT",
   "type": "module",

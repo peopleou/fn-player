@@ -183,7 +183,7 @@ export class LoginPanel extends LitElement {
       this.success = true;
       this.status = '登录成功，正在进入音乐库…';
       // 停留片刻，让成功反馈真正可见，再切到主界面
-      await new Promise((r) => setTimeout(r, 900));
+      await new Promise((r) => this.spCtx?.api?.timer?.setTimeout(r, 900));
       this.dispatchEvent(
         new CustomEvent('login', { detail, bubbles: true, composed: true }),
       );

@@ -49,7 +49,7 @@ export class MainPage extends SunPanelPageElement {
     this._unsub = null;
     this._lastSt = 0;
     this._style = styleOf({});
-    this._rev = configRev();
+    this._rev = 0;
     this._revTimer = null;
   }
 
@@ -62,7 +62,7 @@ export class MainPage extends SunPanelPageElement {
     }
     this._cfg = cfg;
     this._style = styleOf(cfg);
-    this._watchConfig();
+    await this._watchConfig();
     if (!isConfigured(cfg)) {
       this.needLogin = true;
       this.ready = true;
@@ -72,11 +72,11 @@ export class MainPage extends SunPanelPageElement {
   }
 
   /** 设置窗口保存后（另一个文档），轮询感知并刷新名称/配色 */
-  _watchConfig() {
+  async _watchConfig() {
     if (this._revTimer) return;
-    this._rev = configRev();
-    this._revTimer = setInterval(() => {
-      const rev = configRev();
+    this._rev = await configRev(this.spCtx.api);
+    this._revTimer = this.spCtx.api.timer.setInterval(async () => {
+      const rev = await configRev(this.spCtx.api);
       if (rev === this._rev) return;
       this._rev = rev;
       this._reloadCfg();
@@ -149,8 +149,8 @@ export class MainPage extends SunPanelPageElement {
   /** 轻量提示条，几秒后自动消失 */
   _showToast(msg) {
     this.toast = msg;
-    clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => {
+    this.spCtx?.api?.timer?.clearTimeout(this._toastTimer);
+    this._toastTimer = this.spCtx?.api?.timer?.setTimeout(() => {
       this.toast = '';
     }, 3200);
   }
@@ -165,7 +165,7 @@ export class MainPage extends SunPanelPageElement {
   onDisconnected() {
     if (this._unsub) this._unsub();
     this._unsub = null;
-    if (this._revTimer) clearInterval(this._revTimer);
+    if (this._revTimer) this.spCtx?.api?.timer?.clearInterval(this._revTimer);
     this._revTimer = null;
   }
 

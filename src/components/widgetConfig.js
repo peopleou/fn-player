@@ -26,7 +26,7 @@ export class WidgetConfig extends SunPanelPageElement {
   /** 保存/退出成功：留出时间显示成功反馈，再让卡片刷新并关掉设置窗 */
   _done(e) {
     e?.stopPropagation?.();
-    setTimeout(() => {
+    this.spCtx?.api?.timer?.setTimeout(() => {
       try {
         this.spCtx.api.window.close();
       } catch {

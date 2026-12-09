@@ -18,11 +18,12 @@ export class Widget extends SunPanelWidgetElement {
     this._unsub = null;
     this._cfg = null;
     this._style = styleOf({});
-    this._rev = configRev();
+    this._rev = 0;
     this._revTimer = null;
   }
 
-  onInitialized() {
+  async onInitialized() {
+    this._rev = await configRev(this.spCtx.api);
     const player = getPlayer(this.spCtx);
     this._st = { ...player.state };
     this._unsub = player.sub((st) => {
@@ -33,8 +34,8 @@ export class Widget extends SunPanelWidgetElement {
     this._applyConfig();
 
     // 用户在设置窗口里改了名称/配色，卡片要跟着变（不同文档，用轮询感知）
-    this._revTimer = setInterval(() => {
-      const rev = configRev();
+    this._revTimer = this.spCtx.api.timer.setInterval(async () => {
+      const rev = await configRev(this.spCtx.api);
       if (rev !== this._rev) {
         this._rev = rev;
         this._applyConfig();
@@ -81,7 +82,7 @@ export class Widget extends SunPanelWidgetElement {
   onDisconnected() {
     if (this._unsub) this._unsub();
     this._unsub = null;
-    if (this._revTimer) clearInterval(this._revTimer);
+    if (this._revTimer) this.spCtx?.api?.timer?.clearInterval(this._revTimer);
     this._revTimer = null;
   }
 

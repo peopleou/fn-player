@@ -112,7 +112,7 @@ docker run -d --name fnmusic-relay --restart unless-stopped --network host \
 
 解决思路：让中转也通过 HTTPS 暴露，不再依赖内网 IP。
 
-**1）反代加一条路径规则**（以 Lucky 为例）
+**1）反代加一条路径规则**（以 Nginx 为例；Lucky 请直接用独立子域名，见本节末尾）
 
 在 `your.domain` 的反向代理规则下新增子规则 / 路径规则：
 
@@ -156,7 +156,7 @@ curl https://your.domain/fnrelay/health
 # {"ok":true,"upstream":"http://127.0.0.1:30900"}
 ```
 
-**备选：独立子域名**。若路径剥离不好配，可新建一条反代规则把 `fnrelay.your.domain` 整站指向 `http://127.0.0.1:18086`（根路径直转，无需处理前缀），设置里填 `https://fnrelay.your.domain`。中转已带 CORS 头，跨子域名不影响。若域名经 FRP / Cloudflare Tunnel 接入，需确认新子域名也在隧道的路由放行范围内。
+**Lucky 用户：独立子域名（推荐）**。Lucky 的反向代理不做路径重写，官方文档也明确不建议用「域名/路径」形式做反代，因此上面的 `/fnrelay` 方案在 Lucky 上不成立。请在现有主规则下新建一条**子规则**（共用同一端口与证书）：前端地址填 `fnrelay.your.domain`（纯域名），后端地址填 `http://NAS内网IP:18086`，根路径直转、无需处理前缀；设置里填 `https://fnrelay.your.domain`。中转已带 CORS 头，跨子域名不影响。还需确认：DNS 有该子域名解析（或已有 `*.your.domain` 泛记录）、证书覆盖该子域名、FRP / Cloudflare Tunnel 已放行该子域名。
 
 ## 目录结构
 
@@ -171,6 +171,19 @@ relay/relay.py              媒体中转（可选部署）
 relay/docker-compose.yml    一条命令部署：docker compose up -d
 build/             构建与打包脚本
 ```
+
+## 应用规范与 SDK 使用
+
+本应用只使用 Sun-Panel 微应用 SDK 提供的能力，不直接调用浏览器原生的存储与网络函数：
+
+| 能力 | 使用方式 |
+|---|---|
+| 配置读写 | `api.dataNode.user`（`getByKeys` / `setByKeys`） |
+| 网络请求（含中转健康探测、FN Connect 解析） | `api.network.request` |
+| 跨文档缓存（配置变更计数） | `api.localCache.user` |
+| 定时器 | `api.timer`（`setTimeout` / `setInterval`） |
+
+不使用 `localStorage`、`fetch`、`XMLHttpRequest`、剪贴板等原生 API。音频播放依赖浏览器 `HTMLAudioElement`，这是播放媒体的必要能力，SDK 未提供替代接口。
 
 ## 已知限制
 

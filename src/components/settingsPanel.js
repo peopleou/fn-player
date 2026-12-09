@@ -163,7 +163,7 @@ export class SettingsPanel extends LitElement {
 
   async _testRelay() {
     this.relayTest = '正在检测…';
-    const r = await probeRelay(this.mediaRelay);
+    const r = await probeRelay(this.mediaRelay, this.spCtx?.api);
     this.relayTest = r.ok
       ? `✓ 可用（上游 ${r.upstream || '已连接'}）`
       : `✗ ${r.msg}`;
@@ -173,26 +173,16 @@ export class SettingsPanel extends LitElement {
   async _autoRelay() {
     this.relayTest = '正在自动探测…';
     resetRelayCache();
-    const found = await detectRelay({ baseUrl: this._form().baseUrl, mediaRelay: '' }, true);
+    const found = await detectRelay(
+      { baseUrl: this._form().baseUrl, mediaRelay: '' },
+      true,
+      this.spCtx?.api,
+    );
     if (found) {
       this.mediaRelay = found;
       this.relayTest = `✓ 已找到并填入：${found}`;
     } else {
       this.relayTest = '✗ 没找到中转。请先按下方命令部署；HTTPS 访问还需在反代加 /fnrelay 路径规则。';
-    }
-  }
-
-  /** 一键复制部署命令，方便粘到 NAS 终端 */
-  async _copyDeploy() {
-    try {
-      await navigator.clipboard.writeText('docker compose up -d');
-      this.relayCopied = true;
-      setTimeout(() => {
-        this.relayCopied = false;
-        this.requestUpdate();
-      }, 2200);
-    } catch {
-      this.relayTest = '复制失败，请手动选中下方命令复制';
     }
   }
 
@@ -283,14 +273,14 @@ export class SettingsPanel extends LitElement {
       this.status = '';
       this.success = false;
       // 5 秒无操作自动收起确认
-      clearTimeout(this._confirmTimer);
-      this._confirmTimer = setTimeout(() => {
+      this.spCtx?.api?.timer?.clearTimeout(this._confirmTimer);
+      this._confirmTimer = this.spCtx?.api?.timer?.setTimeout(() => {
         this.confirmLogout = false;
         this.requestUpdate();
       }, 5000);
       return;
     }
-    clearTimeout(this._confirmTimer);
+    this.spCtx?.api?.timer?.clearTimeout(this._confirmTimer);
     this.busy = true;
     this.error = '';
     this.status = '';
@@ -563,11 +553,13 @@ export class SettingsPanel extends LitElement {
                   </div>
                   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
                     <code style="font-size:12px">docker compose up -d</code>
-                    <button class="mini" @click=${() => this._copyDeploy()}>${this.relayCopied ? '已复制' : '复制'}</button>
+                    <span class="sub">选中命令即可复制</span>
                   </div>
                   <div class="sub">
-                    健康检查 <code>curl http://127.0.0.1:18086/health</code>。若通过 HTTPS 域名访问，还需在反代把
-                    <code>/fnrelay</code> 指向 <code>http://127.0.0.1:18086</code> 并去掉路径前缀 —— 配好后应用会自动探测到，无需在此手填。
+                    健康检查 <code>curl http://127.0.0.1:18086/health</code>。若通过 HTTPS 域名访问：Lucky
+                    请加一条独立子域名子规则（如 <code>fnrelay.your.domain</code> →
+                    <code>http://NAS内网IP:18086</code>），Nginx 才用 <code>/fnrelay</code> 路径反代并去掉前缀；
+                    配好后在上方填入该地址并点「保存」。
                   </div>
                 </div>
               `

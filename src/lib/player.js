@@ -22,6 +22,7 @@ export class Player {
     this.ctx = ctx;
     this.api = new FnApi(ctx);
     this.api.onAuthRequired = () => this.ensureAuth(true);
+    // 音频播放必须依赖浏览器 HTMLAudioElement，SDK 无对应能力（非存储/网络类原生 API）
     this.audio = new Audio();
     this.audio.preload = 'metadata';
     this.queue = [];
@@ -109,7 +110,7 @@ export class Player {
     // 本地音频必须带 Authorization 头，浏览器原生 <audio> 做不到。
     if (!mediaOpts.relay) {
       const snapshot = this._cfg;
-      detectRelay(snapshot).then((relay) => {
+      detectRelay(snapshot, false, this.ctx?.api).then((relay) => {
         if (relay && this._cfg === snapshot) this.api.applyMedia({ ...mediaOpts, relay });
       });
     }
